@@ -138,6 +138,20 @@ const electronConnector = {
         badDirectories: string[] = []
     ) => ipcRenderer.invoke('get_folder', dir, children, depth, badDirectories),
     getFile: (dir: string) => ipcRenderer.invoke('get_file', dir),
+    aiReadWorkspaceFile: (path: string) =>
+        ipcRenderer.invoke('ai-read-workspace-file', path),
+    aiValidateWorkspaceFile: (path: string) =>
+        ipcRenderer.invoke('ai-validate-workspace-file', path),
+    aiListWorkspaceDirectory: (path: string) =>
+        ipcRenderer.invoke('ai-list-workspace-directory', path),
+    aiCreateWorkspaceFile: (path: string, content: string) =>
+        ipcRenderer.invoke('ai-create-workspace-file', { path, content }),
+    aiReplaceWorkspaceFile: (path: string, content: string) =>
+        ipcRenderer.invoke('ai-replace-workspace-file', { path, content }),
+    aiCreateWorkspaceDirectory: (path: string) =>
+        ipcRenderer.invoke('ai-create-workspace-directory', path),
+    aiDeleteWorkspaceFile: (path: string) =>
+        ipcRenderer.invoke('ai-delete-workspace-file', path),
 
     initProject: (dir: string) => {
         return ipcRenderer.invoke('initProject', dir)
@@ -163,8 +177,6 @@ const electronConnector = {
     maximize: () => ipcRenderer.invoke('maximize'),
     minimize: () => ipcRenderer.invoke('minimize'),
     close: () => ipcRenderer.invoke('close'),
-
-    returnHomeDir: () => ipcRenderer.invoke('return_home_dir'),
 
     // getProgress: (repoId: string) => ipcRenderer.invoke('getProgress', repoId),
     saveFile: (path: string, data: string) =>

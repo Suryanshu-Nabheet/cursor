@@ -6,6 +6,8 @@ import * as path from 'path'
 import { PLATFORM_INFO, rgLoc } from './utils'
 import { store } from './storeHandler'
 
+const execFile = promisify(cp.execFile)
+
 // Helper to check if rg exists
 const hasRg = fs.existsSync(rgLoc)
 
@@ -77,7 +79,8 @@ const searchWithRg = async (arg: any) => {
         cmd.push('--ignore-file', badPath)
     }
 
-    cmd.push(arg.query, arg.rootPath)
+    // Keep user-controlled search text and paths out of ripgrep's option parser.
+    cmd.push('--', arg.query, arg.rootPath)
     const childProcess = cp.spawn(rgLoc, cmd)
 
     const rawData: string[] = []
@@ -274,26 +277,29 @@ const searchFilesName = async (
     if (!effectiveRoot) {
         return []
     }
-    // Robust find command
-    // Use 'find' on unix, fallback to basic recursive search if needed
-    // But find is standard on Mac/Linux
-
-    // Construct command to exclude standard ignored dirs
-    const excludes = "-not -path '*/.*' -not -path '*/node_modules/*'"
-    const cmd = `find "${effectiveRoot}" ${excludes} -type f -iname "*${query}*" | head -n ${topResults}`
-
     try {
-        const { stdout } = await promisify(cp.exec)(cmd, { cwd: effectiveRoot })
-        return stdout
-            .split('\n')
-            .map((s: string) => {
-                // Ensure paths are relative if they start with effectiveRoot
-                if (s.startsWith(effectiveRoot)) {
-                    return path.relative(effectiveRoot, s)
+        const limit = Math.max(0, Math.min(Number(topResults) || 50, 500))
+        const results: string[] = []
+        const visit = (directory: string) => {
+            for (const entry of fs.readdirSync(directory, {
+                withFileTypes: true,
+            })) {
+                if (entry.name.startsWith('.') || entry.name === 'node_modules')
+                    continue
+                const fullPath = path.join(directory, entry.name)
+                if (entry.isDirectory()) visit(fullPath)
+                else if (
+                    entry.isFile() &&
+                    entry.name.toLowerCase().includes(query.toLowerCase())
+                ) {
+                    results.push(path.relative(effectiveRoot, fullPath))
+                    if (results.length >= limit) return
                 }
-                return s
-            })
-            .filter(Boolean)
+                if (results.length >= limit) return
+            }
+        }
+        visit(effectiveRoot)
+        return results
     } catch (error) {
         // Search files failed
         return []
@@ -330,18 +336,22 @@ const searchFilesPathGit = async (
     const effectiveRoot = resolveProjectRoot(rootPath)
     if (!effectiveRoot) return []
 
-    if (await doesCommandSucceed('git ls-files', effectiveRoot)) {
-        const cmd = `git ls-files | grep "${query}" | head -n ${topResults}`
+    if (await doesCommandSucceed(['ls-files'], effectiveRoot)) {
         try {
-            const { stdout } = await promisify(cp.exec)(cmd, {
+            const { stdout } = await execFile('git', ['ls-files'], {
                 cwd: effectiveRoot,
+                encoding: 'utf8',
             })
             return stdout
                 .split('\n')
-                .map((l) => {
-                    return l.replace(/\//g, PLATFORM_INFO.PLATFORM_DELIMITER)
-                })
-                .filter(Boolean)
+                .filter(
+                    (file) =>
+                        file && file.toLowerCase().includes(query.toLowerCase())
+                )
+                .slice(0, Math.max(0, Math.min(Number(topResults) || 50, 500)))
+                .map((file) =>
+                    file.replace(/\//g, PLATFORM_INFO.PLATFORM_DELIMITER)
+                )
         } catch (e) {
             // ignore errors
         }
@@ -353,9 +363,9 @@ const searchFilesPathGit = async (
     })
 }
 
-const doesCommandSucceed = async (cmd: string, rootPath: string) => {
+const doesCommandSucceed = async (args: string[], rootPath: string) => {
     try {
-        await promisify(cp.exec)(cmd, { cwd: rootPath })
+        await execFile('git', args, { cwd: rootPath, encoding: 'utf8' })
         return true
     } catch (e) {
         return false
@@ -377,19 +387,23 @@ const searchFilesNameGit = async (
     const effectiveRoot = resolveProjectRoot(rootPath)
     if (!effectiveRoot) return []
 
-    if (await doesCommandSucceed('git ls-files', effectiveRoot)) {
-        // Safe grep to avoid hanging on large outputs
-        const cmd = `git ls-files | grep -i "${query}" | grep -v "^node_modules/" | head -n ${topResults}`
+    if (await doesCommandSucceed(['ls-files'], effectiveRoot)) {
         try {
-            const { stdout } = await promisify(cp.exec)(cmd, {
+            const { stdout } = await execFile('git', ['ls-files'], {
                 cwd: effectiveRoot,
+                encoding: 'utf8',
             })
             return stdout
                 .split('\n')
-                .map((l) => {
-                    return l.replace(/\//g, PLATFORM_INFO.PLATFORM_DELIMITER)
-                })
-                .filter(Boolean)
+                .filter(
+                    (file) =>
+                        file && file.toLowerCase().includes(query.toLowerCase())
+                )
+                .filter((file) => !file.startsWith('node_modules/'))
+                .slice(0, Math.max(0, Math.min(Number(topResults) || 50, 500)))
+                .map((file) =>
+                    file.replace(/\//g, PLATFORM_INFO.PLATFORM_DELIMITER)
+                )
         } catch (e) {
             // ignore
         }

@@ -57,6 +57,5 @@ export const FONT_FAMILIES = [
     'JetBrains Mono',
     'Fira Code',
     'Source Code Pro',
-    'Menlo',
     'Monaco',
 ] as const

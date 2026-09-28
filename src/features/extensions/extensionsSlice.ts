@@ -375,31 +375,10 @@ export const initializeExtensions = createAsyncThunk(
 
         const delimiter = (window as any).connector?.PLATFORM_DELIMITER || '/'
 
-        // Import activation manager
-        const { extensionActivationManager } = await import(
-            './extensionActivation'
-        )
-
         // Check for themes and add them
-        let themesFound = 0
-        let extensionsActivated = 0
-
         for (const ext of extensions) {
-            // Activate the extension
-            try {
-                const activated =
-                    await extensionActivationManager.activateExtension(ext)
-                if (activated) {
-                    extensionsActivated++
-                }
-            } catch (error) {
-                console.error(
-                    `Failed to activate extension ${ext.name}:`,
-                    error
-                )
-            }
-
-            // Load themes
+            // Extension JavaScript is not evaluated in the privileged renderer.
+            // Declarative theme JSON remains safe to load below.
             // @ts-ignore
             if (ext.contributes && ext.contributes.themes && ext.path) {
                 console.log(
@@ -409,7 +388,22 @@ export const initializeExtensions = createAsyncThunk(
                 // @ts-ignore
                 for (const theme of ext.contributes.themes) {
                     try {
-                        const themePath = [ext.path, theme.path].join(delimiter)
+                        const relativeThemePath = theme.path
+                        if (
+                            typeof relativeThemePath !== 'string' ||
+                            relativeThemePath.startsWith('/') ||
+                            /^[A-Za-z]:/.test(relativeThemePath) ||
+                            relativeThemePath
+                                .replace(/\\/g, '/')
+                                .split('/')
+                                .includes('..')
+                        ) {
+                            console.warn('Skipping unsafe extension theme path')
+                            continue
+                        }
+                        const themePath = [ext.path, relativeThemePath].join(
+                            delimiter
+                        )
                         console.log(`Loading theme from: ${themePath}`)
                         // @ts-ignore
                         const content = await connector.getFile(themePath)
@@ -430,7 +424,6 @@ export const initializeExtensions = createAsyncThunk(
                                     theme: themeData,
                                 })
                             )
-                            themesFound++
                         } else {
                             console.warn(
                                 `No content found for theme at ${themePath}`
@@ -455,8 +448,8 @@ export const initializeExtensions = createAsyncThunk(
             }
         }
         if (extensions.length > 0) {
-            console.log(
-                `Activated ${extensionsActivated}/${extensions.length} extensions`
+            console.info(
+                'Executable extensions are disabled until an isolated runtime is available'
             )
         }
 

@@ -12,17 +12,6 @@
     justify-content: center;
 }
 
-@font-face {
-    font-family: 'Menlo';
-    src: url('../assets/Menlo-Regular.ttf');
-}
-
-@font-face {
-    font-family: 'Menlo';
-    src: url('../assets/Menlo-Bold.ttf');
-    font-weight: bold;
-}
-
 body {
     font-family: var(--font-sans);
     margin: 0px;
@@ -3333,42 +3322,37 @@ cm-diff-cancel > div {
 } */
 
 .cm-diagnostic-info .cm-diagnosticText:before {
-    content: '\f05a';
+    content: '\ea74';
     color: var(--accent);
-    font-family: 'Font Awesome 5 Pro';
-    font-weight: 400;
+    font-family: codicon;
     margin-right: 8px;
 }
 
 .cm-diagnostic-error .cm-diagnostic-body:before {
-    content: '\f057';
+    content: '\ea87';
     color: var(--red);
-    font-family: 'Font Awesome 5 Pro';
-    font-weight: 400;
+    font-family: codicon;
     margin-right: 8px;
 }
 
 .cm-diagnostic-warning .cm-diagnostic-body:before {
-    content: '\f071';
+    content: '\ea6c';
     color: var(--amber);
-    font-family: 'Font Awesome 5 Pro';
-    font-weight: 400;
+    font-family: codicon;
     margin-right: 8px;
 }
 
 .cm-diagnostic-aiwarning .cm-diagnostic-body:before {
-    content: '\f0c3';
+    content: '\ec10';
     color: var(--purple);
-    font-family: 'Font Awesome 5 Pro';
-    font-weight: 400;
+    font-family: codicon;
     margin-right: 8px;
 }
 
 .cm-AI-magic:before {
-    content: '\f890';
+    content: '\ec10';
     /* color: #ac94d1; */
-    font-family: 'Font Awesome 5 Pro';
-    font-weight: 400;
+    font-family: codicon;
     margin-right: 4px;
 }
 

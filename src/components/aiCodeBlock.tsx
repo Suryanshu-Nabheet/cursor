@@ -622,7 +622,20 @@ export function PlanCard({ planMarkdown }: { planMarkdown: string }) {
             </div>
             {!collapsed && (
                 <div className="plan-content">
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                    <ReactMarkdown
+                        remarkPlugins={[remarkGfm]}
+                        components={{
+                            a: ({ href, children }) => (
+                                <a
+                                    href={href}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                >
+                                    {children}
+                                </a>
+                            ),
+                        }}
+                    >
                         {planMarkdown}
                     </ReactMarkdown>
                 </div>

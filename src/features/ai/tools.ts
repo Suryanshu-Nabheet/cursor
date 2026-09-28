@@ -170,7 +170,7 @@ export const AI_TOOLS: AITool[] = [
     {
         name: 'write_file',
         description:
-            'Create a new file with complete content. Use this for new files only. Write COMPLETE, production-ready code - never use placeholders like "// rest of code here" or "// implementation". The file will be created immediately without approval.',
+            'Create a new file with complete content. Use this for new files only. Existing files are never overwritten; use edit_file for an existing file, which requires user approval. Write COMPLETE, production-ready code - never use placeholders like "// rest of code here" or "// implementation".',
         parameters: {
             type: 'object',
             properties: {
@@ -460,7 +460,7 @@ async function executeTool(
     switch (name) {
         case 'read_file': {
             const { fullPath } = resolveWorkspacePath(rootPath, args.path)
-            const content = await connector.getFile(fullPath)
+            const content = await connector.aiReadWorkspaceFile(fullPath)
             if (content === null || content === undefined) {
                 throw new Error(`Could not read file ${args.path}`)
             }
@@ -469,19 +469,7 @@ async function executeTool(
 
         case 'write_file': {
             const { fullPath } = resolveWorkspacePath(rootPath, args.path)
-
-            // Ensure parent directory exists before saving
-            const parentDir = fullPath.substring(0, fullPath.lastIndexOf('/'))
-            if (parentDir && parentDir !== rootPath.replace(/[/\\]+$/, '')) {
-                try {
-                    await connector.saveFolder(parentDir)
-                } catch {
-                    /* ignore if directory already exists */
-                }
-            }
-
-            // 1. Create empty file first (so it exists)
-            await connector.saveFile(fullPath, '')
+            await connector.aiCreateWorkspaceFile(fullPath, args.content)
 
             // 2. Open it in the editor
             if (dispatch && actions?.openFile) {
@@ -491,9 +479,6 @@ async function executeTool(
                     /* ignore */
                 }
             }
-
-            // 3. Write the actual content (this updates the view)
-            await connector.saveFile(fullPath, args.content)
 
             // Force update UI
             if (dispatch && actions?.fileWasUpdated) {
@@ -506,7 +491,7 @@ async function executeTool(
 
         case 'edit_file': {
             const { fullPath } = resolveWorkspacePath(rootPath, args.path)
-            const content = await connector.getFile(fullPath)
+            const content = await connector.aiReadWorkspaceFile(fullPath)
 
             if (!content) {
                 throw new Error(
@@ -538,7 +523,7 @@ async function executeTool(
                 )
             }
 
-            await connector.saveFile(fullPath, newContent)
+            await connector.aiReplaceWorkspaceFile(fullPath, newContent)
 
             // Force update UI
             if (dispatch && actions?.fileWasUpdated) {
@@ -550,20 +535,17 @@ async function executeTool(
 
         case 'list_files': {
             const { fullPath } = resolveWorkspacePath(rootPath, args.path)
-            const { files, folders } = await connector.getFolder(
-                fullPath,
-                [],
-                1,
-                []
+            const { files, folders } = await connector.aiListWorkspaceDirectory(
+                fullPath
             )
 
             let output = `Listing for ${args.path}:\n`
-            output += Object.values(folders)
-                .map((f: any) => `[DIR]  ${f.name}/`)
+            output += (folders as string[])
+                .map((name) => `[DIR]  ${name}/`)
                 .join('\n')
             output += '\n'
-            output += Object.values(files)
-                .map((f: any) => `[FILE] ${f.name}`)
+            output += (files as string[])
+                .map((name) => `[FILE] ${name}`)
                 .join('\n')
 
             return output
@@ -571,20 +553,21 @@ async function executeTool(
 
         case 'create_directory': {
             const { fullPath } = resolveWorkspacePath(rootPath, args.path)
-            await connector.saveFolder(fullPath)
+            await connector.aiCreateWorkspaceDirectory(fullPath)
             return `Created directory ${args.path}`
         }
 
         case 'delete_file': {
             const { fullPath } = resolveWorkspacePath(rootPath, args.path)
-            await connector.deleteFile(fullPath)
+            await connector.aiDeleteWorkspaceFile(fullPath)
             return `Deleted ${args.path}`
         }
 
         case 'open_file': {
             const { fullPath } = resolveWorkspacePath(rootPath, args.path)
+            const safePath = await connector.aiValidateWorkspaceFile(fullPath)
             if (dispatch && actions?.openFile) {
-                await dispatch(actions.openFile({ filePath: fullPath }))
+                await dispatch(actions.openFile({ filePath: safePath }))
             }
             return `Opened ${args.path}`
         }

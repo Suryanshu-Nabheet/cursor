@@ -1,16 +1,53 @@
 import { ipcMain } from 'electron'
 import * as cp from 'child_process'
-import { promisify } from 'util'
 import log from 'electron-log'
 
-const exec = promisify(cp.exec)
+const execFile = cp.execFile
+
+function runGit(
+    args: string[],
+    cwd?: string
+): Promise<{ stdout: string; stderr: string }> {
+    return new Promise((resolve, reject) => {
+        execFile(
+            'git',
+            args,
+            { cwd, encoding: 'utf8' },
+            (error, stdout, stderr) => {
+                if (error) reject(error)
+                else resolve({ stdout, stderr })
+            }
+        )
+    })
+}
+
+async function assertBranchName(
+    rootPath: string,
+    branch: unknown
+): Promise<string> {
+    if (typeof branch !== 'string' || !branch) {
+        throw new Error('A branch name is required')
+    }
+    await runGit(['check-ref-format', '--branch', branch], rootPath)
+    return branch
+}
+
+function assertRemoteName(remote: unknown): string {
+    if (
+        typeof remote !== 'string' ||
+        !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(remote)
+    ) {
+        throw new Error('Invalid Git remote name')
+    }
+    return remote
+}
 
 export default function setupGitIpcs() {
     // Initialize a new Git repository
     ipcMain.handle('git_init', async (event, { rootPath }) => {
         try {
             log.info(`Initializing git repository in ${rootPath}`)
-            await exec('git init', { cwd: rootPath })
+            await runGit(['init'], rootPath)
             return { success: true }
         } catch (error: any) {
             log.error('Git init error:', error)
@@ -22,7 +59,7 @@ export default function setupGitIpcs() {
     ipcMain.handle('git_clone', async (event, { url, path: localPath }) => {
         try {
             log.info(`Cloning ${url} into ${localPath}`)
-            await exec(`git clone "${url}" "${localPath}"`)
+            await runGit(['clone', '--', url, localPath])
             return { success: true }
         } catch (error: any) {
             log.error('Git clone error:', error)
@@ -33,9 +70,7 @@ export default function setupGitIpcs() {
     // Get repository status
     ipcMain.handle('git_status', async (event, { rootPath }) => {
         try {
-            const { stdout } = await exec('git status --porcelain', {
-                cwd: rootPath,
-            })
+            const { stdout } = await runGit(['status', '--porcelain'], rootPath)
             return stdout
                 .split('\n')
                 .filter(Boolean)
@@ -52,9 +87,10 @@ export default function setupGitIpcs() {
     // Get current branch name
     ipcMain.handle('git_current_branch', async (event, { rootPath }) => {
         try {
-            const { stdout } = await exec('git rev-parse --abbrev-ref HEAD', {
-                cwd: rootPath,
-            })
+            const { stdout } = await runGit(
+                ['rev-parse', '--abbrev-ref', 'HEAD'],
+                rootPath
+            )
             return { success: true, branch: stdout.trim() }
         } catch (error: any) {
             return { success: false, branch: null, error: error.message }
@@ -64,7 +100,7 @@ export default function setupGitIpcs() {
     // Get all branches
     ipcMain.handle('git_branches', async (event, { rootPath }) => {
         try {
-            const { stdout } = await exec('git branch -a', { cwd: rootPath })
+            const { stdout } = await runGit(['branch', '-a'], rootPath)
             const branches = stdout
                 .split('\n')
                 .filter(Boolean)
@@ -81,7 +117,10 @@ export default function setupGitIpcs() {
     // Create a new branch
     ipcMain.handle('git_create_branch', async (event, { rootPath, name }) => {
         try {
-            await exec(`git checkout -b "${name}"`, { cwd: rootPath })
+            await runGit(
+                ['checkout', '-b', await assertBranchName(rootPath, name)],
+                rootPath
+            )
             return { success: true }
         } catch (error: any) {
             return { success: false, error: error.message }
@@ -91,7 +130,10 @@ export default function setupGitIpcs() {
     // Switch to a branch
     ipcMain.handle('git_checkout', async (event, { rootPath, branch }) => {
         try {
-            await exec(`git checkout "${branch}"`, { cwd: rootPath })
+            await runGit(
+                ['checkout', await assertBranchName(rootPath, branch)],
+                rootPath
+            )
             return { success: true }
         } catch (error: any) {
             return { success: false, error: error.message }
@@ -101,7 +143,10 @@ export default function setupGitIpcs() {
     // Delete a branch
     ipcMain.handle('git_delete_branch', async (event, { rootPath, branch }) => {
         try {
-            await exec(`git branch -d "${branch}"`, { cwd: rootPath })
+            await runGit(
+                ['branch', '-d', await assertBranchName(rootPath, branch)],
+                rootPath
+            )
             return { success: true }
         } catch (error: any) {
             return { success: false, error: error.message }
@@ -111,8 +156,8 @@ export default function setupGitIpcs() {
     // Stage files
     ipcMain.handle('git_add', async (event, { rootPath, files }) => {
         try {
-            const fileList = Array.isArray(files) ? files.join(' ') : files
-            await exec(`git add ${fileList}`, { cwd: rootPath })
+            const fileList = Array.isArray(files) ? files : [files]
+            await runGit(['add', '--', ...fileList], rootPath)
             return { success: true }
         } catch (error: any) {
             return { success: false, error: error.message }
@@ -122,8 +167,8 @@ export default function setupGitIpcs() {
     // Unstage files
     ipcMain.handle('git_unstage', async (event, { rootPath, files }) => {
         try {
-            const fileList = Array.isArray(files) ? files.join(' ') : files
-            await exec(`git reset -- ${fileList}`, { cwd: rootPath })
+            const fileList = Array.isArray(files) ? files : [files]
+            await runGit(['reset', '--', ...fileList], rootPath)
             return { success: true }
         } catch (error: any) {
             return { success: false, error: error.message }
@@ -133,7 +178,7 @@ export default function setupGitIpcs() {
     // Commit changes
     ipcMain.handle('git_commit', async (event, { rootPath, message }) => {
         try {
-            await exec(`git commit -m "${message}"`, { cwd: rootPath })
+            await runGit(['commit', '-m', message], rootPath)
             return { success: true }
         } catch (error: any) {
             return { success: false, error: error.message }
@@ -143,12 +188,12 @@ export default function setupGitIpcs() {
     // Push to remote
     ipcMain.handle('git_push', async (event, { rootPath, remote, branch }) => {
         try {
-            const remoteName = remote || 'origin'
+            const remoteName = assertRemoteName(remote || 'origin')
             const branchName = branch || 'HEAD'
             log.info(`Pushing to ${remoteName} ${branchName}`)
-            const { stdout, stderr } = await exec(
-                `git push ${remoteName} ${branchName}`,
-                { cwd: rootPath }
+            const { stdout, stderr } = await runGit(
+                ['push', '--', remoteName, branchName],
+                rootPath
             )
             return { success: true, output: stdout || stderr }
         } catch (error: any) {
@@ -160,13 +205,12 @@ export default function setupGitIpcs() {
     // Pull from remote
     ipcMain.handle('git_pull', async (event, { rootPath, remote, branch }) => {
         try {
-            const remoteName = remote || 'origin'
+            const remoteName = assertRemoteName(remote || 'origin')
             const branchName = branch || ''
             log.info(`Pulling from ${remoteName} ${branchName}`)
-            const { stdout, stderr } = await exec(
-                `git pull ${remoteName} ${branchName}`,
-                { cwd: rootPath }
-            )
+            const args = ['pull', '--', remoteName]
+            if (branchName) args.push(branchName)
+            const { stdout, stderr } = await runGit(args, rootPath)
             return { success: true, output: stdout || stderr }
         } catch (error: any) {
             log.error('Git pull error:', error)
@@ -177,7 +221,7 @@ export default function setupGitIpcs() {
     // Fetch from remote
     ipcMain.handle('git_fetch', async (event, { rootPath }) => {
         try {
-            await exec('git fetch --all', { cwd: rootPath })
+            await runGit(['fetch', '--all'], rootPath)
             return { success: true }
         } catch (error: any) {
             return { success: false, error: error.message }
@@ -187,7 +231,7 @@ export default function setupGitIpcs() {
     // Get remotes
     ipcMain.handle('git_remotes', async (event, { rootPath }) => {
         try {
-            const { stdout } = await exec('git remote -v', { cwd: rootPath })
+            const { stdout } = await runGit(['remote', '-v'], rootPath)
             const remotes = stdout
                 .split('\n')
                 .filter(Boolean)
@@ -204,7 +248,10 @@ export default function setupGitIpcs() {
     // Add remote
     ipcMain.handle('git_add_remote', async (event, { rootPath, name, url }) => {
         try {
-            await exec(`git remote add "${name}" "${url}"`, { cwd: rootPath })
+            await runGit(
+                ['remote', 'add', '--', assertRemoteName(name), url],
+                rootPath
+            )
             return { success: true }
         } catch (error: any) {
             return { success: false, error: error.message }
@@ -214,7 +261,7 @@ export default function setupGitIpcs() {
     // Remove remote
     ipcMain.handle('git_remove_remote', async (event, { rootPath, name }) => {
         try {
-            await exec(`git remote remove "${name}"`, { cwd: rootPath })
+            await runGit(['remote', 'remove', assertRemoteName(name)], rootPath)
             return { success: true }
         } catch (error: any) {
             return { success: false, error: error.message }
@@ -224,10 +271,14 @@ export default function setupGitIpcs() {
     // Get commit log
     ipcMain.handle('git_log', async (event, { rootPath, limit }) => {
         try {
-            const maxCount = limit || 10
-            const { stdout } = await exec(`git log --oneline -n ${maxCount}`, {
-                cwd: rootPath,
-            })
+            const maxCount =
+                Number.isInteger(limit) && limit > 0
+                    ? Math.min(limit, 1000)
+                    : 10
+            const { stdout } = await runGit(
+                ['log', '--oneline', '-n', String(maxCount)],
+                rootPath
+            )
             return stdout
                 .split('\n')
                 .filter(Boolean)
@@ -243,7 +294,7 @@ export default function setupGitIpcs() {
     // Check if directory is a git repository
     ipcMain.handle('git_is_repo', async (event, { rootPath }) => {
         try {
-            await exec('git rev-parse --git-dir', { cwd: rootPath })
+            await runGit(['rev-parse', '--git-dir'], rootPath)
             return { success: true, isRepo: true }
         } catch (error) {
             return { success: true, isRepo: false }
@@ -253,9 +304,7 @@ export default function setupGitIpcs() {
     // Get git config
     ipcMain.handle('git_config_get', async (event, { rootPath, key }) => {
         try {
-            const { stdout } = await exec(`git config --get ${key}`, {
-                cwd: rootPath,
-            })
+            const { stdout } = await runGit(['config', '--get', key], rootPath)
             return { success: true, value: stdout.trim() }
         } catch (error: any) {
             return { success: false, value: null, error: error.message }
@@ -267,7 +316,7 @@ export default function setupGitIpcs() {
         'git_config_set',
         async (event, { rootPath, key, value }) => {
             try {
-                await exec(`git config ${key} "${value}"`, { cwd: rootPath })
+                await runGit(['config', key, value], rootPath)
                 return { success: true }
             } catch (error: any) {
                 return { success: false, error: error.message }
@@ -278,12 +327,11 @@ export default function setupGitIpcs() {
     // Get diff
     ipcMain.handle('git_diff', async (event, { rootPath, file, mode }) => {
         try {
-            const diffMode =
-                mode === 'staged' ? '--cached' : mode === 'head' ? 'HEAD' : ''
-            const fileArg = file ? `-- "${file}"` : ''
-            const { stdout } = await exec(`git diff ${diffMode} ${fileArg}`, {
-                cwd: rootPath,
-            })
+            const args = ['diff']
+            if (mode === 'staged') args.push('--cached')
+            else if (mode === 'head') args.push('HEAD')
+            if (file) args.push('--', file)
+            const { stdout } = await runGit(args, rootPath)
             return { success: true, diff: stdout }
         } catch (error: any) {
             return { success: false, diff: '', error: error.message }
@@ -293,8 +341,9 @@ export default function setupGitIpcs() {
     // Stash changes
     ipcMain.handle('git_stash', async (event, { rootPath, message }) => {
         try {
-            const msg = message ? `save "${message}"` : ''
-            await exec(`git stash ${msg}`, { cwd: rootPath })
+            const args = ['stash']
+            if (message) args.push('push', '-m', message)
+            await runGit(args, rootPath)
             return { success: true }
         } catch (error: any) {
             return { success: false, error: error.message }
@@ -304,7 +353,7 @@ export default function setupGitIpcs() {
     // Apply stash
     ipcMain.handle('git_stash_pop', async (event, { rootPath }) => {
         try {
-            await exec('git stash pop', { cwd: rootPath })
+            await runGit(['stash', 'pop'], rootPath)
             return { success: true }
         } catch (error: any) {
             return { success: false, error: error.message }

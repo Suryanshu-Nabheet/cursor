@@ -30,15 +30,29 @@ print_info() {
     echo -e "${YELLOW}INFO: $1${NC}"
 }
 
-if ! command -v node &> /dev/null; then
-    print_error "Node.js is not installed!"
-    echo "Please install Node.js 16 or higher from https://nodejs.org/"
+# nvm is commonly initialized by interactive shell profiles, which are not
+# loaded when this script is launched directly from zsh or another shell.
+if ! command -v node >/dev/null 2>&1; then
+    NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
+    if [ -s "$NVM_DIR/nvm.sh" ]; then
+        # shellcheck disable=SC1090
+        . "$NVM_DIR/nvm.sh"
+        nvm use default >/dev/null 2>&1 || nvm use node >/dev/null 2>&1 || true
+    fi
+fi
+
+if ! command -v node >/dev/null 2>&1; then
+    print_error "Node.js is not available in PATH and no usable nvm installation was found."
+    echo "Install Node.js 18 or higher, or initialize your Node version manager before running setup."
     exit 1
 fi
 
-NODE_VERSION=$(node -v | cut -d'v' -f2 | cut -d'.' -f1)
-if [ "$NODE_VERSION" -lt 16 ]; then
-    print_error "Node.js version must be 16 or higher. Current version: $(node -v)"
+NODE_VERSION=$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null) || {
+    print_error "Could not determine the Node.js version from $(command -v node)."
+    exit 1
+}
+if [ "$NODE_VERSION" -lt 18 ]; then
+    print_error "Node.js version must be 18 or higher. Current version: $(node -v)"
     exit 1
 fi
 print_success "Node.js $(node -v) detected"

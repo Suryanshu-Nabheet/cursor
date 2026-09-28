@@ -10,28 +10,84 @@ import {
     shell,
 } from 'electron'
 import log from 'electron-log'
-import { machineIdSync } from 'node-machine-id'
 import path from 'path'
 
 import { File, Folder, Settings } from '../../features/window/state'
 import { FileSystem, fileSystem, setFileSystem } from '../fileSystem'
 import mainWindow from '../window'
 import { store } from '../storeHandler'
+import {
+    createWorkspaceDirectorySafely,
+    createWorkspaceFile,
+    deleteWorkspaceFile,
+    listWorkspaceDirectory,
+    readWorkspaceFile,
+    replaceWorkspaceFile,
+    validateWorkspaceFile,
+} from '../workspaceFileAccess'
+import { resolveExtensionDirectory } from '../extensionPaths'
 
 // TODO: These IPCs should be separated into different modules.
 export default function setupIpcs() {
-    ipcMain.handle('return_home_dir', () => {
-        return machineIdSync()
-    })
-
     ipcMain.handle(
         'changeSettings',
         (_event: IpcMainInvokeEvent, settings: Settings) => {
-            log.info('STORING SETTINGS')
-            log.info(settings)
-            log.info('that was the settings')
+            log.info('Storing settings')
             store.set('settings', settings)
         }
+    )
+
+    const getLocalWorkspaceRoot = () => {
+        if (fileSystem.isRemote) {
+            throw new Error(
+                'AI file tools are unavailable for remote workspaces'
+            )
+        }
+        const project = store.get('projectPath') as
+            | { defaultFolder?: unknown }
+            | undefined
+        if (typeof project?.defaultFolder !== 'string') {
+            throw new Error('No local workspace is open')
+        }
+        return project.defaultFolder
+    }
+
+    ipcMain.handle('ai-read-workspace-file', (_event, targetPath: string) =>
+        readWorkspaceFile(getLocalWorkspaceRoot(), targetPath)
+    )
+    ipcMain.handle('ai-validate-workspace-file', (_event, targetPath: string) =>
+        validateWorkspaceFile(getLocalWorkspaceRoot(), targetPath)
+    )
+    ipcMain.handle(
+        'ai-list-workspace-directory',
+        (_event, targetPath: string) =>
+            listWorkspaceDirectory(getLocalWorkspaceRoot(), targetPath)
+    )
+    ipcMain.handle(
+        'ai-create-workspace-file',
+        (
+            _event,
+            { path: targetPath, content }: { path: string; content: string }
+        ) => {
+            createWorkspaceFile(getLocalWorkspaceRoot(), targetPath, content)
+        }
+    )
+    ipcMain.handle(
+        'ai-replace-workspace-file',
+        (
+            _event,
+            { path: targetPath, content }: { path: string; content: string }
+        ) => {
+            replaceWorkspaceFile(getLocalWorkspaceRoot(), targetPath, content)
+        }
+    )
+    ipcMain.handle(
+        'ai-create-workspace-directory',
+        (_event, targetPath: string) =>
+            createWorkspaceDirectorySafely(getLocalWorkspaceRoot(), targetPath)
+    )
+    ipcMain.handle('ai-delete-workspace-file', (_event, targetPath: string) =>
+        deleteWorkspaceFile(getLocalWorkspaceRoot(), targetPath)
     )
 
     ipcMain.handle('initSettings', async (_event: IpcMainInvokeEvent) => {
@@ -593,6 +649,9 @@ export default function setupIpcs() {
     ipcMain.handle(
         'installExtension',
         async (_event: IpcMainInvokeEvent, extension: any) => {
+            if (!extension || typeof extension !== 'object') {
+                throw new Error('Invalid extension metadata')
+            }
             const AdmZip = require('adm-zip')
             const fs = require('fs')
             // Dynamic import for node-fetch (ESM)
@@ -621,7 +680,7 @@ export default function setupIpcs() {
                 throw new Error('No download URL found')
             }
 
-            const targetDir = path.join(extensionsDir, extId)
+            const targetDir = resolveExtensionDirectory(extensionsDir, extId)
             const tempZipPath = path.join(extensionsDir, `${extId}.vsix`)
 
             try {
@@ -687,7 +746,10 @@ export default function setupIpcs() {
                 app.getPath('userData'),
                 'extensions'
             )
-            const targetDir = path.join(extensionsDir, extensionId)
+            const targetDir = resolveExtensionDirectory(
+                extensionsDir,
+                extensionId
+            )
 
             if (fs.existsSync(targetDir)) {
                 log.info(`Uninstalling extension ${extensionId}`)

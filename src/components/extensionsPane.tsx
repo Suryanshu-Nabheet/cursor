@@ -169,6 +169,14 @@ export const ExtensionsPane: React.FC = () => {
                 </div>
             </div>
 
+            <p
+                role="status"
+                style={{ padding: '8px 12px', opacity: 0.75, fontSize: 12 }}
+            >
+                Extension code is disabled for safety. Installed themes remain
+                available.
+            </p>
+
             {/* Search */}
             <div className="ext-search-wrap">
                 <form onSubmit={handleSearch} className="ext-search-form">

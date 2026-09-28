@@ -8,12 +8,7 @@ import { ChildProcessWithoutNullStreams, spawn } from 'child_process'
 
 import { promisify } from 'util'
 import { PLATFORM_INFO } from './utils'
-
-const escapeShell = function (cmd: string) {
-    let to_ret = '' + cmd.replace(/(["'$`\\])/g, '\\$1') + ''
-    to_ret = to_ret.replace(/%/g, '%%')
-    return to_ret
-}
+import { quoteRemoteArgument } from './remoteShell'
 
 // A class that implements a lightweight ssh client in nodejs Typescript using spawn
 class SSHClient {
@@ -131,7 +126,10 @@ export class FileSystem {
     async writeFileSync(path: string, data: string) {
         if (this.isRemote) {
             // child.execSync(`echo '${data}' | ${this.sshCommand} -T "cat > ${path}"`)
-            const command = `printf "${escapeShell(data)}" > ${path}`
+            const encoded = Buffer.from(data, 'utf8').toString('base64')
+            const command = `printf '%s' '${encoded}' | openssl base64 -d -A > ${quoteRemoteArgument(
+                path
+            )}`
             await this.client!.runCommandPromise(command)
         } else {
             fs.writeFileSync(path, data)
@@ -140,7 +138,9 @@ export class FileSystem {
 
     async unlinkSync(path: string) {
         if (this.isRemote) {
-            await this.client?.runCommandPromise(`rm ${path}`)
+            await this.client?.runCommandPromise(
+                `rm -- ${quoteRemoteArgument(path)}`
+            )
         } else {
             fs.unlinkSync(path)
         }
@@ -148,7 +148,9 @@ export class FileSystem {
 
     async rmSync(path: string) {
         if (this.isRemote) {
-            await this.client?.runCommandPromise(`rm -rf ${path}`)
+            await this.client?.runCommandPromise(
+                `rm -rf -- ${quoteRemoteArgument(path)}`
+            )
         } else {
             fs.rmSync(path, { recursive: true })
         }
@@ -157,7 +159,9 @@ export class FileSystem {
     async mkdirSync(path: string, options?: fs.MakeDirectoryOptions) {
         if (this.isRemote) {
             // dont look at the options, just always do -p
-            await this.client?.runCommandPromise(`mkdir -p ${path}`)
+            await this.client?.runCommandPromise(
+                `mkdir -p -- ${quoteRemoteArgument(path)}`
+            )
         } else {
             fs.mkdirSync(path, options)
         }
@@ -165,7 +169,11 @@ export class FileSystem {
 
     async renameSync(oldPath: string, newPath: string) {
         if (this.isRemote) {
-            await this.client?.runCommandPromise(`mv ${oldPath} ${newPath}`)
+            await this.client?.runCommandPromise(
+                `mv -- ${quoteRemoteArgument(oldPath)} ${quoteRemoteArgument(
+                    newPath
+                )}`
+            )
         } else {
             fs.renameSync(oldPath, newPath)
         }
@@ -177,7 +185,9 @@ export class FileSystem {
         //     });
         if (this.isRemote) {
             const remotePath = path
-            const command = `test -e ${remotePath} && echo 'yes'`
+            const command = `test -e ${quoteRemoteArgument(
+                remotePath
+            )} && echo 'yes'`
 
             try {
                 const response = (await this.client?.runCommandPromise(
@@ -197,7 +207,7 @@ export class FileSystem {
         let result = ''
         if (this.isRemote) {
             result = (await this.client?.runCommandPromise(
-                `ls -la ${path}`
+                `ls -la -- ${quoteRemoteArgument(path)}`
             )) as string
             //filter out . and ..
             const lines = result.split('\n')
@@ -237,7 +247,7 @@ export class FileSystem {
         if (this.isRemote) {
             const remotePath = path
             const result = (await this.client?.runCommandPromise(
-                `ls ${remotePath}`
+                `ls -- ${quoteRemoteArgument(remotePath)}`
             )) as string
             return result.split('\n').filter((x) => x !== '')
         } else {
@@ -249,7 +259,7 @@ export class FileSystem {
         if (this.isRemote) {
             // check the size of the file
             const size = (await this.client?.runCommandPromise(
-                `du -b ${path}`
+                `du -b -- ${quoteRemoteArgument(path)}`
             )) as string
             const sizeInt = parseInt(size.split('\t')[0])
             if (sizeInt > 1000000) {
@@ -257,7 +267,7 @@ export class FileSystem {
             }
             // check if the file is binary
             const isBinary = (await this.client?.runCommandPromise(
-                `file ${path}`
+                `file -- ${quoteRemoteArgument(path)}`
             )) as string
             const boolBinary = isBinary.includes('binary')
             if (boolBinary) {
@@ -265,7 +275,7 @@ export class FileSystem {
             }
 
             const result = (await this.client?.runCommandPromise(
-                `cat ${path}`
+                `cat -- ${quoteRemoteArgument(path)}`
             )) as string
             return result
         } else {
@@ -280,7 +290,7 @@ export class FileSystem {
         if (this.isRemote) {
             const remotePath = path
             const result = (await this.client?.runCommandPromise(
-                `cat ${remotePath}`
+                `cat -- ${quoteRemoteArgument(remotePath)}`
             )) as string
             callback(null, Buffer.from(result))
         } else {
@@ -292,7 +302,7 @@ export class FileSystem {
         if (this.isRemote) {
             const remotePath = path
             const result = (await this.client?.runCommandPromise(
-                `stat ${remotePath}`
+                `stat ${quoteRemoteArgument(remotePath)}`
             )) as string
             const res = fs.statSync('./')
             res.mtimeMs =
@@ -313,7 +323,7 @@ export class FileSystem {
     async exec(command: string, cwd: string) {
         if (this.isRemote) {
             return (await this.client?.runCommandPromise(
-                `cd ${cwd} && ${command}`
+                `cd ${quoteRemoteArgument(cwd)} && ${command}`
             )) as string
         } else {
             return child.exec(command, {
@@ -327,7 +337,7 @@ export class FileSystem {
     async execSync(command: string, cwd: string) {
         if (this.isRemote) {
             return (await this.client?.runCommandPromise(
-                `cd ${cwd} && ${command}`
+                `cd ${quoteRemoteArgument(cwd)} && ${command}`
             )) as string
         } else {
             return child.execSync(command, {
@@ -340,7 +350,9 @@ export class FileSystem {
 
     async execPromise(command: string, cwd: string) {
         if (this.isRemote) {
-            return this.client!.runCommandPromise(`cd ${cwd} && ${command}`)
+            return this.client!.runCommandPromise(
+                `cd ${quoteRemoteArgument(cwd)} && ${command}`
+            )
         } else {
             return promisify(child.exec)(command, {
                 encoding: 'utf-8',
@@ -352,7 +364,12 @@ export class FileSystem {
 
     startWatcher(rootDir: string, ignore: any, callbacks: any) {
         if (this.isRemote) {
-            const sshCommand = `${this.sshCommand} -T "inotifywait -m -r ${rootDir}"`
+            const remoteCommand = `inotifywait -m -r -- ${quoteRemoteArgument(
+                rootDir
+            )}`
+            const sshCommand = `${this.sshCommand} -T ${quoteRemoteArgument(
+                remoteCommand
+            )}`
             const childProcess = child.spawn(sshCommand, [], { shell: true })
             childProcess.stdout.on('data', (data) => {
                 const lines = data.toString().trim().split('\n')

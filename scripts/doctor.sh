@@ -24,8 +24,17 @@ echo "================================================"
 echo ""
 
 # Node
+if ! command -v node >/dev/null 2>&1; then
+    NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
+    if [ -s "$NVM_DIR/nvm.sh" ]; then
+        # shellcheck disable=SC1090
+        . "$NVM_DIR/nvm.sh"
+        nvm use default >/dev/null 2>&1 || nvm use node >/dev/null 2>&1 || true
+    fi
+fi
+
 if command -v node >/dev/null 2>&1; then
-    NODE_MAJOR=$(node -v | sed 's/v//' | cut -d. -f1)
+    NODE_MAJOR=$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)
     if [ "$NODE_MAJOR" -ge 18 ]; then
         ok "Node $(node -v)"
     else

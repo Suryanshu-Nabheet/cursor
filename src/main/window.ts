@@ -40,10 +40,8 @@ class MainWindow {
                 preload: MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY,
                 contextIsolation: true,
                 nodeIntegration: false,
-                sandbox: false,
-                // TODO - remove this
-                allowRunningInsecureContent: true,
-                webSecurity: false,
+                sandbox: true,
+                webSecurity: true,
             },
         })
 
@@ -61,8 +59,11 @@ class MainWindow {
 
     setup() {
         this.win?.webContents.setWindowOpenHandler(({ url }) => {
-            shell.openExternal(url)
+            this.openExternalWebUrl(url)
             return { action: 'deny' }
+        })
+        this.win?.webContents.on('will-navigate', (event) => {
+            event.preventDefault()
         })
         if (!app.isPackaged) {
             this.win?.webContents.openDevTools()
@@ -70,6 +71,17 @@ class MainWindow {
 
         this.setupIpc()
         this.setupGlobalcuts()
+    }
+
+    private openExternalWebUrl(url: string) {
+        try {
+            const parsed = new URL(url)
+            if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+                void shell.openExternal(parsed.toString())
+            }
+        } catch {
+            // Ignore malformed or non-web URLs from renderer content.
+        }
     }
 
     load() {
