@@ -1,4 +1,4 @@
-# Cursor IDE
+# Cursor
 
 <p align="center">
   <img src="public/demo.png" alt="Cursor IDE demo" style="max-width: 100%; border-radius: 8px;" />
