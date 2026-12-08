@@ -7,7 +7,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
 [![Version: 1.0.0](https://img.shields.io/badge/Version-1.0.0-emerald.svg?style=flat-square)](https://github.com/Suryanshu-Nabheet/cursor)
 
-A modern, high-performance Electron + CodeMirror 6 IDE built with TypeScript and React. Features an enterprise-grade AI Sidebar agent, full workspace context indexing, LSP language integration, integrated terminal, and OpenVSX extension management.
+An Electron + CodeMirror 6 IDE built from scratch with TypeScript and React. Includes an AI sidebar agent, full workspace context indexing, LSP language integration, integrated terminal, and OpenVSX extension management.
 
 Copyright (c) 2026 Suryanshu Nabheet. MIT License.
 
@@ -17,11 +17,11 @@ Repository: [github.com/Suryanshu-Nabheet/cursor](https://github.com/Suryanshu-N
 
 ## Key Features
 
--   **Enterprise AI Agent Sidebar**: Live streaming responses, plan generation, thinking execution logs, and autonomous tool calling (`edit_file`, `read_file`, `run_terminal_command`).
+-   **AI Agent Sidebar**: Live streaming responses, plan generation, and thinking execution logs.
 -   **Context Mentions (`@`)**: Attach `@file`, `@git:diff`, `@workspace`, `@codebase`, `@terminal`, or `@docs` directly into prompt turns with automatic context injection.
--   **Pure GUI Settings**: Configure AI providers, API keys, models, themes, keybindings, and editor settings directly within the app UI — no `.env` files required.
--   **Language Server Protocol (LSP)**: Built-in LSP integration for intelligent code autocompletion, diagnostics, and hover definitions.
--   **Integrated Terminal**: Fully-featured terminal emulator supporting shell commands and background tasks.
+-   **GUI Settings**: Configure AI providers, API keys, models, themes, keybindings, and editor settings directly within the app UI — no `.env` files required.
+-   **Language Server Protocol (LSP)**: Built-in LSP integration for code autocompletion, diagnostics, and hover definitions.
+-   **Integrated Terminal**: Terminal emulator supporting shell commands and background tasks.
 -   **Native macOS Branding**: Dock branding as **Cursor** with custom high-resolution app icon and native macOS menu integrations.
 
 ---
@@ -55,7 +55,7 @@ npm run package        # Build standalone Cursor.app under out/
 | `npm run reset`                    | Deep wipe: clean build + `node_modules` + LSP binaries             |
 | `npm run reset -- --with-userdata` | Complete reset including app settings, extensions, and logs        |
 | `npm test`                         | Run the automated Jest test suite                                  |
-| `npm run package`                  | Package a production **Cursor.app** distribution bundle            |
+| `npm run package`                  | Package a **Cursor.app** distribution bundle                       |
 
 _Windows PowerShell alternatives: `npm run setup:win`, `clean:win`, `reset:win`, `doctor:win`._
 
